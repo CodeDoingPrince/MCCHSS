@@ -1,0 +1,8 @@
+{
+  "name": "MCCHSS Calicut — School Admissions Portal",
+  "description": "Official-style school admission platform for Malabar Christan College Higher Secondary School (MCCHSS), Calicut, Kerala (Classes 5–10), featuring online admissions, status tracking, automatic IST seasonal themes, admin dashboard, editable SVG layer studio, neighborhood coffee roastery launch page, and 3D isometric snow-plowing game.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

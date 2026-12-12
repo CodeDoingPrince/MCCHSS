@@ -1,0 +1,307 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'sisodiyap177@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidRefNumber(ref) {
+      return ref is string && ref.size() <= 32 && ref.matches('^MCCHSS-[0-9]{4}-[A-Z0-9]{6}$');
+    }
+
+    function isValidClass(val) {
+      return val in ['Class 5', 'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'];
+    }
+
+    function isValidStatus(val) {
+      return val in [
+        'Submitted',
+        'Under Review',
+        'Additional Information Required',
+        'Approved',
+        'Not Approved'
+      ];
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'staff'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdmissionApplication(data) {
+      return data.keys().hasAll([
+          'refNumber', 'studentName', 'dateOfBirth', 'applyingClass',
+          'previousSchool', 'parentName', 'parentPhone', 'parentEmail',
+          'residentialAddress', 'additionalMessage', 'consentAccepted',
+          'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refNumber', 'studentName', 'dateOfBirth', 'applyingClass',
+          'previousSchool', 'parentName', 'parentPhone', 'parentEmail',
+          'residentialAddress', 'additionalMessage', 'consentAccepted',
+          'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRefNumber(data.refNumber) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120 &&
+        data.dateOfBirth is string && data.dateOfBirth.size() <= 20 && data.dateOfBirth.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidClass(data.applyingClass) &&
+        data.previousSchool is string && data.previousSchool.size() >= 2 && data.previousSchool.size() <= 160 &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 120 &&
+        data.parentPhone is string && data.parentPhone.size() >= 7 && data.parentPhone.size() <= 24 && data.parentPhone.matches('^[+0-9 ()\\-]{7,24}$') &&
+        data.parentEmail is string && data.parentEmail.size() >= 5 && data.parentEmail.size() <= 160 && data.parentEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.residentialAddress is string && data.residentialAddress.size() >= 5 && data.residentialAddress.size() <= 400 &&
+        data.additionalMessage is string && data.additionalMessage.size() <= 800 &&
+        data.consentAccepted is bool && data.consentAccepted == true &&
+        isValidStatus(data.status) &&
+        data.adminNote is string && data.adminNote.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdmissionStatus(data) {
+      return data.keys().hasAll(['refNumber', 'applyingClass', 'status', 'publicRemarks', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['refNumber', 'applyingClass', 'status', 'publicRemarks', 'createdAt', 'updatedAt']) &&
+        isValidRefNumber(data.refNumber) &&
+        isValidClass(data.applyingClass) &&
+        isValidStatus(data.status) &&
+        data.publicRemarks is string && data.publicRemarks.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll(['configType', 'payload', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['configType', 'payload', 'updatedBy', 'updatedAt']) &&
+        data.configType in ['school', 'seasonal', 'contact'] &&
+        data.payload is map && data.payload.size() <= 40 &&
+        data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll(['title', 'caption', 'category', 'imageUrl', 'published', 'createdAt']) &&
+        data.keys().hasOnly(['title', 'caption', 'category', 'imageUrl', 'published', 'createdAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.caption is string && data.caption.size() <= 300 &&
+        data.category in ['Campus', 'Events', 'Activities', 'Classrooms', 'Facilities'] &&
+        data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500 &&
+        data.published is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'body', 'category', 'published', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'body', 'category', 'published', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 4 && data.body.size() <= 800 &&
+        data.category in ['Admissions', 'Academic', 'Event', 'General'] &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorEmail', 'action', 'targetId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorEmail', 'action', 'targetId', 'summary', 'createdAt']) &&
+        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 120 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoasteryWaitlist(data) {
+      return data.keys().hasAll([
+          'fullName', 'email', 'roastPreference', 'grindPreference',
+          'cadence', 'neighborhood', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'email', 'roastPreference', 'grindPreference',
+          'cadence', 'neighborhood', 'createdAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.roastPreference in ['Light Filter', 'Balanced Espresso', 'Roaster Choice', 'Decaf Evening'] &&
+        data.grindPreference in ['Whole Bean', 'Pour Over', 'Espresso', 'French Press'] &&
+        data.cadence in ['Weekly', 'Bi-Weekly', 'Monthly'] &&
+        data.neighborhood is string && data.neighborhood.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    // Startup connection check path (non-PII read-only ping)
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // Authorized school administrators
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(uid) && isValidAdminUser(incoming()) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role']);
+      allow delete: if isValidId(uid) && isAdmin() && request.auth.uid != uid;
+    }
+
+    // Student admission applications (strict PII isolation)
+    match /admission_applications/{appId} {
+      allow get: if isValidId(appId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(appId) &&
+        isValidAdmissionApplication(incoming()) &&
+        incoming().refNumber == appId &&
+        incoming().status == 'Submitted' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/admission_status/$(appId));
+      allow update: if isValidId(appId) &&
+        isValidAdmissionApplication(incoming()) &&
+        isAdmin() &&
+        incoming().refNumber == existing().refNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(appId) && isAdmin();
+    }
+
+    // Public non-PII status tracker split collection
+    match /admission_status/{refNumber} {
+      allow get: if isValidId(refNumber) && isValidRefNumber(refNumber);
+      allow list: if isAdmin();
+      allow create: if isValidId(refNumber) &&
+        isValidAdmissionStatus(incoming()) &&
+        incoming().refNumber == refNumber &&
+        incoming().status == 'Submitted' &&
+        incoming().publicRemarks == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/admission_applications/$(refNumber));
+      allow update: if isValidId(refNumber) &&
+        isValidAdmissionStatus(incoming()) &&
+        isAdmin() &&
+        incoming().refNumber == existing().refNumber &&
+        incoming().applyingClass == existing().applyingClass &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'publicRemarks', 'updatedAt']);
+      allow delete: if isValidId(refNumber) && isAdmin();
+    }
+
+    // School profile, seasonal theme, and contact configuration
+    match /site_config/{configId} {
+      allow get: if isValidId(configId) && configId in ['school', 'seasonal', 'contact'];
+      allow list: if isAdmin();
+      allow create: if isValidId(configId) &&
+        configId in ['school', 'seasonal', 'contact'] &&
+        isValidSiteConfig(incoming()) &&
+        incoming().configType == configId &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(configId) &&
+        configId in ['school', 'seasonal', 'contact'] &&
+        isValidSiteConfig(incoming()) &&
+        incoming().configType == existing().configType &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // School gallery items
+    match /gallery_items/{itemId} {
+      allow get: if isValidId(itemId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(itemId) &&
+        isValidGalleryItem(incoming()) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(itemId) &&
+        isValidGalleryItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'category', 'imageUrl', 'published']);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // School announcements
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(announcementId) &&
+        isValidAnnouncement(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(announcementId) &&
+        isValidAnnouncement(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'published', 'updatedAt']);
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    // Immutable admin audit logs
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Neighborhood coffee roastery subscription waitlist (PII isolated)
+    match /roastery_waitlist/{signupId} {
+      allow get: if isValidId(signupId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(signupId) &&
+        isValidRoasteryWaitlist(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isValidId(signupId) && isAdmin();
+    }
+  }
+}
